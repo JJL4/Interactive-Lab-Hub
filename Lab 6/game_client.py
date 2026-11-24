@@ -51,12 +51,12 @@ try:
         else:
             # Check color if nothing is close
             r, g, b, c = apds.color_data
-            if c > 50:
-                if r > g + 50 and r > b + 50:
+            if c > 500:
+                if r > g + 150 and r > b + 150:
                     action_detected = "red"
-                elif g > r + 50 and g > b + 50:
+                elif g > r + 150 and g > b + 150:
                     action_detected = "green"
-                elif b > r + 50 and b > g + 50:
+                elif b > r + 150 and b > g + 150:
                     action_detected = "blue"
         if action_detected:
             print(f"[Triggered: {action_detected}]")

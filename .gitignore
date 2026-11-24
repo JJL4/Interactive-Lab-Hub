@@ -6,3 +6,8 @@ __*
 .venv*
 .venv/
 runs
+
+# Python environment
+.venv/
+__pycache__/
+*.pyc
