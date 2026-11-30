@@ -72,7 +72,7 @@ def main():
                 print('Unknown command. Press Enter or type q.')
                 continue
             print('Get ready...')
-            time.sleep(1)
+            time.sleep(0.1)
             window = collect_window(sensor, seconds)
             if len(window) < 30:
                 print('Too few samples recorded; retry.')
@@ -87,8 +87,10 @@ def main():
             print(f'Captured {len(window)} samples.')
             print(f'Predicted spell: {top_label.upper()} ({confidence:.1%} model score)')
             print('All scores: ' + ', '.join(f'{label}: {score:.1%}' for label, score in ranked))
-            if confidence < 0.60:
-                print('Low confidence - do not use this result to control devices yet.')
+            if confidence >= 0.40:
+                print('ACCEPTED - confidence >= 40%.')
+            else:
+                print('REJECTED - confidence below 40%.')
         except KeyboardInterrupt:
             print('\nStopped.')
             break

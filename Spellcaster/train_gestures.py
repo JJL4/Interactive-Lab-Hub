@@ -7,6 +7,7 @@ Outputs spellcaster_model.joblib. Each complete 2-second trial, not each
 individual sensor reading, is one classification example.
 """
 from pathlib import Path
+import shutil
 import joblib
 import numpy as np
 import pandas as pd
@@ -17,6 +18,8 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 CSV_FILE = Path('gesture_data.csv')
 MODEL_FILE = Path('spellcaster_model.joblib')
 SENSOR_COLUMNS = ['ax', 'ay', 'az', 'gx', 'gy', 'gz']
+# Same CSV and 80-feature model; only these labels are new.
+EXPECTED_CLASSES = {'lumos', 'nox', 'alohomora', 'idle', 'right', 'left'}
 
 
 def extract_features(trial: pd.DataFrame) -> dict:
@@ -65,6 +68,9 @@ def main():
     counts = pd.Series(y).value_counts().sort_index()
     print('\nGesture trials per class:')
     print(counts.to_string())
+    missing_classes = EXPECTED_CLASSES - set(counts.index)
+    if missing_classes:
+        raise SystemExit('Record more gestures before training. Missing classes: ' + ', '.join(sorted(missing_classes)))
     if len(counts) < 2 or counts.min() < 5:
         raise SystemExit('Need >=2 classes and >=5 complete trials per class for 5-fold evaluation.')
 
@@ -85,6 +91,11 @@ def main():
 
     # Only after validation: fit all recorded trials for the live prototype.
     model.fit(X, y)
+    # Keep the original trained model the first time we expand it.
+    old_backup = MODEL_FILE.with_name('spellcaster_model_before_right_left.joblib')
+    if MODEL_FILE.exists() and not old_backup.exists():
+        shutil.copy2(MODEL_FILE, old_backup)
+        print(f'Backed up previous model to: {old_backup}')
     joblib.dump({'model': model, 'columns': X.columns.tolist(),
                  'window_seconds': 2.0, 'sample_columns': SENSOR_COLUMNS}, MODEL_FILE)
     print(f'\nSaved trained model to: {MODEL_FILE.resolve()}')
