@@ -1,0 +1,7 @@
+# Spellcaster - Raspberry Pi 5 sender/training dependencies
+adafruit-blinka
+adafruit-circuitpython-lsm6ds
+numpy
+pandas
+scikit-learn
+joblib
