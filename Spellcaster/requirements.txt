@@ -1,6 +1,9 @@
-# Spellcaster - Raspberry Pi 5 sender/training dependencies
+# Wand Raspberry Pi: IMU, ML training/inference, Mini PiTFT Arcade
+# Install inside Spellcaster/.venv (Raspberry Pi OS / Python 3)
 adafruit-blinka
 adafruit-circuitpython-lsm6ds
+adafruit-circuitpython-rgb-display
+Pillow
 numpy
 pandas
 scikit-learn

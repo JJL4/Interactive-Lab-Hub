@@ -60,9 +60,9 @@ class StatePublisher:
     def start(self):
         self.worker.start()
 
-    def publish(self, direction):
+    def publish(self, direction, force=False):
         with self.condition:
-            if self.direction != direction or direction == 'SERVO':
+            if self.direction != direction or direction == 'SERVO' or force:
                 self.direction = direction
                 self.seq += 1
                 self.condition.notify()
@@ -396,21 +396,35 @@ def run_auto(sock, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--receiver', required=True, help='IP of receiving Raspberry Pi')
+    parser.add_argument('--receiver', required=False, help='IP of receiving Raspberry Pi')
     parser.add_argument('--port', type=int, default=PORT)
     parser.add_argument('--test', choices=('up','down','right','left','servo','alohomora'), help='Test device commands without reading IMU')
-    parser.add_argument('--mode', choices=('flick','ml','auto'), default='ml', help='ml: original Enter-to-cast; auto: hands-free ML; flick: original simple motion rules')
+    parser.add_argument('--mode', choices=('flick','ml','auto','game'), default='ml', help='ml: original Enter-to-cast; auto: hands-free ML; flick: original simple motion rules')
     parser.add_argument('--min-accel', type=float, default=1.25, help='Flick threshold in m/s^2')
     parser.add_argument('--min-confidence', type=float, default=0.40, help='Minimum ML class score, default 0.40')
     parser.add_argument('--min-margin', type=float, default=0.0, help='ML winner-to-runner-up gap, default 0')
     parser.add_argument('--ready-delay', type=float, default=0.1, help='Delay after Enter before ML recording (seconds; default 0.1)')
     parser.add_argument('--cooldown', type=float, default=0.25, help='Flick-only minimum cooldown (default 0.25 sec)')
     parser.add_argument('--settle', type=float, default=0.12, help='Flick-only rest detection time (default 0.12 sec)')
+    parser.add_argument('--combo-chance', type=float, default=0.24,
+                        help='Combo chance after eligible normal rounds (0 disables)')
+    parser.add_argument('--curse-chance', type=float, default=0.14, help='Chance for a curse event in each eligible round')
+    parser.add_argument('--curse-kind', choices=('random','mirror','obliviate','stasis','forbidden','siren'), default='random')
+    parser.add_argument('--combo-after', type=int, default=3,
+                        help='Regular rounds before combo eligibility')
     parser.add_argument('--debug', action='store_true')
+    parser.add_argument('--no-receiver', action='store_true',
+                        help='Game: real IMU and TFT, local output only (no UDP)')
+    parser.add_argument('--combo-gap', type=float, default=0.0,
+                        help='Game: delay between combo links (default 0=continuous)')
+    parser.add_argument('--no-display', action='store_true', help='Game: terminal only')
+    parser.add_argument('--tft-size', choices=('240x135','240x240'), default='240x135', help='Game: Mini PiTFT size')
     parser.add_argument('--motion-accel', type=float, default=1.3, help='Auto mode gesture-start trigger: acceleration magnitude deviation, m/s^2')
     parser.add_argument('--motion-gyro', type=float, default=0.65, help='Auto mode gesture-start trigger: gyro magnitude, rad/s')
     parser.add_argument('--rearm', type=float, default=0.2, help='Auto mode stationary time to rearm, seconds')
     args = parser.parse_args()
+    if not 0 <= args.curse_chance <= 1 or not 0 <= args.combo_chance <= 1:
+        parser.error('combo-chance and curse-chance must be between 0 and 1')
     if not 1 <= args.port <= 65535 or args.min_accel <= 0:
         parser.error('Invalid port or min-accel')
     if not 0 <= args.min_confidence <= 1 or not 0 <= args.min_margin <= 1:
@@ -419,7 +433,17 @@ def main():
         parser.error('Invalid auto motion/rearm parameters')
     if not 0 <= args.ready_delay <= 5 or not 0 <= args.cooldown <= 5 or not 0 <= args.settle <= 5:
         parser.error('Timing parameters must be between 0 and 5 seconds')
+    if not 0 <= args.combo_gap <= 3:
+        parser.error('--combo-gap must be between 0 and 3 seconds')
+    if args.no_receiver and (args.mode != 'game' or args.test):
+        parser.error('--no-receiver can only be used with --mode game')
+    if not args.no_receiver and not args.receiver:
+        parser.error('--receiver is required unless --mode game --no-receiver')
     try:
+        if args.no_receiver:
+            from spellcaster_game import run_game
+            run_game(None, args)
+            return 0
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.connect((args.receiver, args.port))
             print(f'Connecting to receiver {args.receiver}:{args.port}', flush=True)
@@ -432,6 +456,9 @@ def main():
                 run_ml(sock, args)
             elif args.mode == 'auto':
                 run_auto(sock, args)
+            elif args.mode == 'game':
+                from spellcaster_game import run_game
+                run_game(sock, args)
             else:
                 run_flick(sock, args)
     except KeyboardInterrupt:

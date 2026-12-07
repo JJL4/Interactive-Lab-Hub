@@ -1,0 +1,5 @@
+# Receiver Raspberry Pi: Qwiic Button LED + Pi Servo HAT
+# Audio playback is provided by the OS package: sudo apt install alsa-utils
+sparkfun-qwiic-button
+sparkfun-qwiic-i2c
+sparkfun-pi-servo-hat

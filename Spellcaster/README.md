@@ -1,212 +1,213 @@
-# Spellcaster 🪄
+# Spellcaster: The Cursed Grimoire 🪄
 
-**Interactive Lab Hub — Final Project**  
+**Cornell Tech — Interactive Lab Hub, Fall 2026 final project**  
 **Team:** Jerry Lee and Yuqi Wang
 
-Spellcaster is a Raspberry Pi–based gesture-controlled device. An **LSM6DS3TR-C 6-DoF IMU** captures three-axis acceleration and gyroscope data; a **Random Forest classifier** interprets two-second gesture recordings. A sender transmits commands over UDP to a second Raspberry Pi running the device receiver, which controls an LED, a servo, and looping audio.
+Spellcaster is a physical, gesture-controlled arcade game built around a 3D-printed wand, an Adafruit LSM6DS3TR-C six-axis IMU, a Raspberry Pi 5, and a Mini PiTFT. A trained **six-class Random Forest** recognizes wand motions from two-second sensor windows. The game challenges players with surprise spells, timed retries, five-point combos, and five special curses. With a second Raspberry Pi running `led_receiver.py`, correct spells also control a Qwiic Button LED, a Pi Servo HAT, and looping audio. A **receiver-free mode** allows full physical-wand gameplay on the terminal and TFT without network hardware.
 
-## Gestures and actions
+This README describes the **current integrated Arcade + Combo + Five Curses build**. You do **not** need to re-run historical installer scripts after the game is installed. Check `python imu_sender.py --help` if your local build has diverged.
 
-| Gesture (ML label) | Action |
-| --- | --- |
-| `lumos` | LED ON |
-| `nox` | LED OFF |
-| `alohomora` | Activate servo; move to 90°, hold briefly, return to 0° |
-| `right` | Start looping audio |
-| `left` | Stop audio |
-| `idle` | Do nothing |
+## Quick start — play the game
 
-The ML sender currently uses a **40% minimum model score** with no extra runner-up margin. This is a permissive demo threshold, **not** a measure of real-world classification accuracy. Test with low-power devices only and validate gestures with real users before demonstrating unattended control.
+On the **wand Pi**:
 
-## Hardware
+```bash
+cd ~/Interactive-Lab-Hub/Spellcaster
+source .venv/bin/activate
 
-- Raspberry Pi 5 for the wand/sender
-- Adafruit **LSM6DS3TR-C**, attached through the Mini PiTFT STEMMA QT / Qwiic I2C connection, detected at **`0x6A`**
-- Adafruit Mini PiTFT display (available in the build; not required for the scripts below)
-- Receiver Raspberry Pi on the same reachable network, with any desired LED, positional servo, and speaker
-- Properly powered servo with a **common ground** to the Pi; do not connect a motor directly to a GPIO power pin
-
-The two-Pi application currently uses **UDP port `47635`** and a matching sender/receiver command protocol. This is *not yet MQTT*, even though MQTT was included in the original proposal.
-
-## Project files
-
-```text
-Interactive-Lab-Hub/
-└── Spellcaster/
-    ├── README.md
-    ├── requirements.txt
-    ├── test.py
-    ├── record_gestures.py
-    ├── train_gestures.py
-    ├── predict_live.py
-    ├── imu_sender.py
-    ├── led_receiver.py
-    ├── gesture_data.csv
-    ├── spellcaster_model.joblib
-    ├── spellcaster_model_before_right_left.joblib  # backup, if present
-    └── .venv/  # local only; Git ignored
+# REAL game with the receiver Pi running (replace the IP)
+python imu_sender.py --receiver RECEIVER_IP --mode game
 ```
 
-## 1. Set up a new Python environment (wand Pi)
+Or play with the actual IMU, TFT, and scoring, **without the receiver**:
 
-Run on the Raspberry Pi that reads the IMU:
+```bash
+python imu_sender.py --mode game --no-receiver
+```
+
+Keyboard-only test (no IMU or receiver):
+
+```bash
+python spellcaster_game.py --demo
+```
+
+`Ctrl+C` ends the real game; `q` ends keyboard demo mode. The Mini PiTFT screen handoff automatically stops `piscreen.service` while the game owns the screen, then attempts to restore it on normal exit. If necessary, restore manually with `sudo systemctl start piscreen.service`.
+
+## Spellbook
+
+| Game name | Model class | Cast | Effect on receiver |
+| --- | --- | --- | --- |
+| **Lumos** | `lumos` | Swing wand **up** | LED on |
+| **Nox** | `nox` | Swing wand **down** | LED off |
+| **Alohomora** | `alohomora` | Draw a **small circle** | Toggle servo sweep |
+| **Sonorus** | `right` | Swing wand **right** | Loop music |
+| **Silencio** | `left` | Swing wand **left** | Stop music |
+| **Immobulus** | `idle` | **Hold still** | No device command |
+
+The model's original labels are intentionally retained. The game uses display names for the left/right/idle classes; it does **not** require new model classes for those names. Keep movements compact to avoid tugging the EZ/Qwiic connection in the printed wand.
+
+## Gameplay
+
+- **Ordinary spells:** Surprise prompt appears at **CAST NOW**, following a 3.5-second preparation period. Each round has an initial 10-second countdown. The player can readjust during a short recovery window between missed casts. Award **1.00 / 0.75 / 0.50 / 0.25 / 0.00** points depending on how many unsuccessful casts preceded success. An unclear cast counts as a miss. Immobulus is a stillness challenge.
+- **Arcane combos:** Random, cable-safe sequences with their **full pattern visible** and a highlighted current step. Each step requires recognition; the IMU gets a short untimed chance to re-arm before the next step timer begins. Score **+5** only for a flawless complete combo; a failed link breaks the bonus. Combo length scales with earned points: **2 actions at 0–5 points, 3 at >5–10, 4 at >10–15**, etc., capped at six. Alohomora can appear in the combo pool, at most once per sequence.
+- **Cursed Grimoire:** Five special, one-shot challenges award **+3** on flawless completion and **0** on failure. They are mutually exclusive with combos for a given round:
+  - **Mirror Hex:** Cast the opposite of the displayed directional spell.
+  - **Obliviate:** Memorize three displayed motions, then repeat them after the preview disappears.
+  - **Immobulus Maxima:** Hold still for three seconds, then cast the instructed spell.
+  - **Forbidden Spell:** If the presented spell is forbidden, stay still instead.
+  - **Siren's Curse:** Sonorus → Immobulus → Silencio; with the receiver, this starts and then stops the music.
+
+After at least three ordinary rounds, the default eligible-round probabilities are **24% combo**, **14% curse**, and **62% ordinary**. Special events reset the ordinary-round counter. All rounds repeat until the player quits. There is **no leaderboard or player account system**.
+
+## Useful game options
+
+```bash
+# Real wand, no receiver (terminal + TFT)
+python imu_sender.py --mode game --no-receiver
+
+# Full physical demonstration — receiver must be running
+python imu_sender.py --receiver RECEIVER_IP --mode game
+
+# Terminal only if the TFT is unavailable
+python imu_sender.py --mode game --no-receiver --no-display
+
+# Force combo testing (no receiver)
+python imu_sender.py --mode game --no-receiver --combo-after 0 --combo-chance 1
+
+# Force a Mirror Hex (no receiver)
+python imu_sender.py --mode game --no-receiver --combo-after 0 --combo-chance 0 --curse-chance 1 --curse-kind mirror
+
+# Other --curse-kind values: obliviate, stasis, forbidden, siren
+# Disable special events for basic gameplay
+python imu_sender.py --mode game --no-receiver --combo-chance 0 --curse-chance 0
+
+# Longer optional gap between combo steps
+python imu_sender.py --mode game --no-receiver --combo-gap 1.6
+```
+
+The `--no-receiver` mode still uses the **real trained classifier** but does not open a UDP connection. Its displayed device effects are simulated, **not proof of hardware activation**. The keyboard `--demo` mode is different: it simulates gesture input and does not need the wand.
+
+## Hardware and architecture
+
+**Wand Pi (sender):** Raspberry Pi 5, 3D-printed wand housing, LSM6DS3TR-C IMU on I2C (normally `0x6A`), and a 240×135 Adafruit Mini PiTFT (ST7789) on SPI. The working Lab 2 TFT configuration uses **GPIO5 / `board.D5` for CS**, **GPIO25 for DC**, and **GPIO22 for backlight**—not `board.CE0`.
+
+**Receiver Pi:** Qwiic Button/LED at address `0x6F`, Pi Servo HAT at `0x40` (default servo channel 0), and a compatible speaker/audio device. `led_receiver.py` uses **ALSA `aplay` for WAV audio**, not `ffplay`, and the servo is driven through the **Pi Servo HAT**, not a direct GPIO servo pin. The receiver responds to UDP **port 47635** using the existing WAND2 / ACK2 protocol. Both Pis must be on a network that permits device-to-device UDP traffic.
+
+The servo should have suitable external power and common ground. Make gentle, small movements to protect the wand's cables. The current project is UDP-based, **not MQTT**.
+
+## Install: wand Raspberry Pi
+
+If `.venv` already works, keep it; there is no reason to rebuild it just to update documentation.
 
 ```bash
 cd ~/Interactive-Lab-Hub/Spellcaster
 sudo apt update
 sudo apt install -y python3-venv python3-pip i2c-tools
-python3 -m venv --system-site-packages .venv
+python3 -m venv --system-site-packages .venv   # Only if not already created
 source .venv/bin/activate
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-**Important:** The environment is `Spellcaster/.venv`, not the previous `Interactive-Lab-Hub/.venv`. Keep the old environment as a backup until this one is confirmed working.
+For the Mini PiTFT, enable SPI under `sudo raspi-config` → Interface Options → SPI, and leave the previously configured `piscreen.service` handoff enabled. `piscreen_handoff.py` uses `sudo -n systemctl stop/start piscreen.service`; it needs appropriate service permissions on the wand Pi. If your game already pauses and restores the Lab 2 screen, do not change that configuration.
 
-If Blinka offers to install Raspberry Pi 5 platform dependencies when imported, allow it; it may need `gpiod`, Raspberry Pi PWM, and Pi 5 NeoPixel support.
+Quick IMU check:
 
-Every time you open a new terminal for the wand:
+```bash
+python test.py                   # Streams accelerometer/gyro; Ctrl+C to exit
+sudo i2cdetect -y 1             # Usually shows 6a
+```
+
+Quick code sanity check:
+
+```bash
+python -m py_compile imu_sender.py spellcaster_game.py piscreen_handoff.py
+python imu_sender.py --help
+```
+
+## Record, train, and test the ML model
+
+The wand dataset is **`gesture_data.csv`**, with one complete two-second trial per label/trial ID. The classifier uses **80 statistical features** and a **350-tree Random Forest**; its typical game confidence threshold is 40%.
 
 ```bash
 cd ~/Interactive-Lab-Hub/Spellcaster
 source .venv/bin/activate
+python record_gestures.py   # Append labeled trials for all six model classes
+python train_gestures.py    # Rebuild spellcaster_model.joblib; prints confusion matrix
+python predict_live.py     # Manually test recognition, without actuating devices
 ```
 
-Verify the I2C sensor:
+When you attach a new printed handle or change IMU orientation, collect more **real-wand** trials, retrain, and restart the game to load the new model. The training data and active `.joblib` model are project assets: **do not remove them during repository cleanup**. A historical `spellcaster_model_before_right_left.joblib` can be kept as a *local ignored backup*.
+
+## Install and run: receiver Raspberry Pi
+
+Copy `led_receiver.py`, `music.wav`, and optionally `requirements-receiver.txt` to the receiver Pi. Use its own Python environment (not the wand Pi's virtual environment).
 
 ```bash
-sudo i2cdetect -y 1
-python - <<'PY'
-import board
-from adafruit_lsm6ds.lsm6ds3trc import LSM6DS3TRC
-sensor = LSM6DS3TRC(board.I2C(), address=0x6A)
-print('Acceleration:', sensor.acceleration)
-print('Gyroscope:', sensor.gyro)
-PY
-```
-
-Look for address `6a` in `i2cdetect`; expect six numerical readings in the Python output.
-
-## 2. Record gesture training data
-
-```bash
-cd ~/Interactive-Lab-Hub/Spellcaster
-source .venv/bin/activate
-python record_gestures.py
-```
-
-Choose the gesture using the menu: **1 Lumos, 2 Nox, 3 Alohomora, 4 Idle, 5 Right, 6 Left**. Each attempt records two seconds of six-axis IMU measurements and **appends to the existing `gesture_data.csv`**. Keep the sensor fixed to the same handle and start each cast from a consistent orientation. For new Right and Left gestures, aim for **20–30 trials each**, plus varied Idle examples. The training script requires at least **five complete trials of every class**.
-
-## 3. Train the gesture classifier
-
-```bash
-python train_gestures.py
-```
-
-The trainer uses an 80-feature representation per two-second gesture trial and a 350-tree Random Forest. It reports five-fold, trial-level cross-validation and saves `spellcaster_model.joblib`. On the first retraining with the expanded classes, the previous model is backed up as `spellcaster_model_before_right_left.joblib` if no such backup exists.
-
-The reported evaluation score is **not** an independent user-testing or across-session accuracy estimate. A model trained in a new environment may be more compatible with the installed scikit-learn version than an old saved joblib model.
-
-## 4. Test local predictions
-
-```bash
-python predict_live.py
-```
-
-This records one gesture at a time and prints class scores; it **does not control physical devices**. The live predictor's warning threshold may differ from the sender's actual **40% acceptance threshold**; follow the sender settings for actuation.
-
-## 5. Set up the receiving Pi
-
-Copy `led_receiver.py` into `~/Interactive-Lab-Hub/Spellcaster/` on the *receiving* Raspberry Pi. On that Pi:
-
-```bash
-cd ~/Interactive-Lab-Hub/Spellcaster
 sudo apt update
-sudo apt install -y ffmpeg python3-gpiozero python3-lgpio
+sudo apt install -y python3-venv python3-pip i2c-tools alsa-utils
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+python -m pip install -r requirements-receiver.txt
+
+# List ALSA playback devices to identify your USB speaker
+aplay -L
+
+# Start using the current audio-device setting, or override it as needed
+python led_receiver.py --audio music.wav
+# Example override for a particular ALSA device:
+# python led_receiver.py --audio music.wav --audio-device 'plughw:CARD=UACDemoV10,DEV=0'
 ```
 
-Start the receiver using your actual audio file path and servo signal GPIO. The example below assumes an LED on BCM GPIO17 and a positional servo signal on BCM GPIO18:
+The receiver script assumes the Qwiic Button and Pi Servo HAT are attached. Its actual CLI options include `--audio`, `--audio-device`, `--audio-player`, and `--servo-channel`; **it does not use** the earlier prototype's `--servo-gpio` / `--no-led` options. Run `python led_receiver.py --help` to confirm your version. Run only one receiver process on UDP port 47635.
+
+Device-command tests from the wand Pi (replace receiver IP):
 
 ```bash
-python3 led_receiver.py --audio /home/pi/Music/audio.mp3 --servo-gpio 18
+python imu_sender.py --receiver RECEIVER_IP --test up
+python imu_sender.py --receiver RECEIVER_IP --test down
+python imu_sender.py --receiver RECEIVER_IP --test alohomora
+python imu_sender.py --receiver RECEIVER_IP --test right
+python imu_sender.py --receiver RECEIVER_IP --test left
 ```
 
-If that receiving Pi has **no LED**, add `--no-led`:
-
-```bash
-python3 led_receiver.py --no-led --audio /home/pi/Music/audio.mp3 --servo-gpio 18
-```
-
-Omit `--servo-gpio` only if no servo is connected; Alohomora will then **not** be acknowledged. Omit `--audio` only if no audio feature is needed; Right/Left will then **not** be acknowledged. Ensure the audio output device is configured (USB, HDMI, or Bluetooth on Raspberry Pi 5). `ffmpeg` supplies `ffplay`, which the receiver uses for looping audio.
-
-Only **one** process can listen on UDP port `47635` at a time. To test protocol handling without motors, LEDs, or audio:
-
-```bash
-python3 led_receiver.py --dry-run --no-led
-```
-
-## 6. Test the network from the wand Pi
-
-On the sender, use the **current** IP address of the receiving Pi (earlier it was `10.56.130.19`; this may change):
-
-```bash
-python imu_sender.py --receiver 10.56.130.19 --test up
-python imu_sender.py --receiver 10.56.130.19 --test down
-python imu_sender.py --receiver 10.56.130.19 --test alohomora
-python imu_sender.py --receiver 10.56.130.19 --test right
-python imu_sender.py --receiver 10.56.130.19 --test left
-```
-
-With the receiver running and each feature configured, each command should show `ACKNOWLEDGED`. If not, verify the receiving Pi's IP with `hostname -I` and check the receiver listener with `sudo ss -lunp | grep 47635` on that Pi. Campus Wi-Fi may restrict peer-to-peer device communication.
-
-## 7. Cast real spells
-
-The original, one-at-a-time ML mode (press Enter to record):
-
-```bash
-python imu_sender.py --receiver 10.56.130.19 --mode ml --min-confidence 0.40
-```
-
-Hands-free ML mode (motion starts a two-second recording; Random Forest chooses the class):
-
-```bash
-python imu_sender.py --receiver 10.56.130.19 --mode auto --min-confidence 0.40 --debug
-```
-
-`--mode flick` still exists, but uses the separate old rule-based vertical detector. It does **not** recognize Right/Left from the trained model. Stop the sender with `Ctrl+C`.
+The sender uses UDP acknowledgments to check network/device command acceptance. Game points are based on locally recognized gestures, **not necessarily successful physical receiver ACKs**. Check the receiver logs and hardware as part of the demonstration.
 
 ## Troubleshooting
 
-- **`ModuleNotFoundError: board`** — activate `Spellcaster/.venv` and install `requirements.txt`.
-- **IMU not found** — check the Qwiic cable, I2C enablement, `sudo i2cdetect -y 1`, sensor identity, and expected `0x6A` address.
-- **Old joblib fails to load** — use your trusted recorded CSV to retrain under the new environment with `python train_gestures.py`.
-- **Low classification scores** — collect additional labeled trials using the same gesture timing/orientation; don't judge reliability from training accuracy alone.
-- **`No receiver ACK`** — ensure the current receiver is running on the correct IP/port; verify that `--audio` and `--servo-gpio` are configured for the commands you expect to acknowledge.
-- **No sound despite ACK** — check the receiver Pi's speaker route, audio file existence, and `ffplay` installation.
-- **Git pushing rejected (`fetch first`)** — reconcile newer remote commits before pushing; do **not** force-push a shared class repository.
+- **Terminal works, TFT freezes or shows the old Pi stats:** confirm GPIO5 chip select and stop conflicting screen services; the integrated game should temporarily pause and restore `piscreen.service` automatically.
+- **TFT header says `ARCADEOCAL`:** local-mode header text overlaps; use the latest compact header fix, rather than replacing your game with an older installer version.
+- **No receiver ACK:** confirm receiver IP with `hostname -I`, check `sudo ss -lunp | grep 47635` on the receiver, and verify compatible sender/receiver versions.
+- **No sound:** verify `music.wav`, `alsa-utils`, `aplay -L`, and selected ALSA output. The receiver expects a WAV.
+- **Gesture misclassified:** repeat `python predict_live.py`, add labeled trials, retrain and restart game. A 40% model confidence threshold is not 40% accuracy.
+- **Screen service isn't restored:** `sudo systemctl start piscreen.service` on the wand Pi.
+- **Git push says `fetch first`:** `git fetch origin Fall2026`, inspect incoming commits, then `git pull --rebase origin Fall2026`; resolve conflicts before pushing. Never force-push to fix this blindly.
 
-## Git / sharing
+## Project layout and repository hygiene
 
-Add an ignore rule in the **repository root** `.gitignore`:
-
-```gitignore
-Spellcaster/.venv/
-**/__pycache__/
-*.pyc
+```text
+Interactive-Lab-Hub/
+  Spellcaster/
+    README.md
+    requirements.txt
+    requirements-receiver.txt
+    .gitignore
+    imu_sender.py
+    spellcaster_game.py
+    piscreen_handoff.py
+    led_receiver.py
+    record_gestures.py
+    train_gestures.py
+    predict_live.py
+    test.py
+    gesture_data.csv
+    spellcaster_model.joblib
+    music.wav
+    .venv/                 # local only; not tracked
+    .local_archive/        # prior installers, tests, ZIPs; local only
 ```
 
-Then from the repository root, after resolving any pending Git merge/rebase issues:
+Old installation ZIPs, versioned `spellcaster_game_*` copies, patch directories, and one-off READMEs are not runtime dependencies once the integrated game is working. Archive them locally and exclude them from Git. Keep local version-control backups in `.local_archive` or another ignored directory. Do **not** upload access tokens, virtual environments, or personal secrets.
 
-```bash
-cd ~/Interactive-Lab-Hub
-git status
-git add Spellcaster/README.md Spellcaster/requirements.txt .gitignore
-git commit -m "Document Spellcaster setup and dependencies"
-git push origin Fall2026
-```
+## Demo / course documentation
 
-Do not upload local environments, passwords, private keys, or cloud credentials. Inspect `git status` before staging additional changes.
-
-## Demo and documentation
-
-For the course deliverables, record progress photos/video, team contributions, a diagram of the full sensor → classifier → UDP → actuator pipeline, at least one user-testing session, identified failure cases, and changes made after testing. Keep a reproducible record of the hardware pinout, software environment, and audio test configuration.
+Show the six gestures, two-second ML recognition, physical receiver effects, a random combo or curse, and a receiver-free demonstration. Record the sensor-to-model-to-UDP-to-actuator architecture, physical build photos, meaningful user testing, confusion/failure cases, and contributions from both teammates. This README describes the implementation; it is not a claim that hardware reliability has been independently validated.

@@ -1,0 +1,37 @@
+# Environments, caches, and local files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.local_archive/
+
+# Historical local models/auto backups: keep for recovery, not GitHub
+spellcaster_model_before_*.joblib
+.game_backup/
+.game_backups/
+.combo_backups/
+.continuous_backups/
+.fair_combo_backups/
+.alohomora_combo_backups/
+.grimoire_backups/
+*backup*/
+
+# Older release packages and one-off installation artifacts
+*.zip
+install_*.py
+enable_screen_handoff.py
+spellcaster_game_*.py
+README_*.md
+START_HERE.md
+*preview*.png
+grimoire_patches/
+curse_patches/
+
+# Historical test scripts from iterative releases (test.py is kept)
+test_*.py
+
+# Temporary cleanup tool (archived after use)
+cleanup_spellcaster.py
+CLEANUP_GUIDE.md
