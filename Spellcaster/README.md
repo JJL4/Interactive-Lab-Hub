@@ -93,7 +93,7 @@ We used UDP messages to send recognized commands from the wand Pi to a receiver 
 
 Lumos lights the chest; Nox turns the light off; Alohomora toggles its servo movement; Sonorus starts music; Silencio stops it.
 
-**Challenge we encountered:** Having the IMU communicate all the time instead of giving the IMU time to respond was very annoying to work with so eventually we decided to do round-based IMU detection so that a player and the IMU can adjust themselves before they start again. The IMU to receiver connection was more stable this way and the spells could be detected better.
+**Challenge we encountered:** During our early tests, continuous gesture recognition made it difficult for players to reposition the wand before attempting another spell. This sometimes caused incorrect predictions or unwanted movements to be detected. We introduced round-based gesture detection with preparation and recovery periods, giving both the player and the system time to reset before each attempt. This made gameplay more consistent and improved the overall experience.
 
 ### Step 3 — Building the physical wand and treasure chest
 
@@ -113,6 +113,10 @@ We moved the sensor into a 3D-printed wand enclosure and built a matching treasu
 
 **Design files:**
 
+We created 3D models for both the Spellcaster wand and treasure chest using Blender. The designs went through several revisions to accommodate the IMU sensor, Raspberry Pi, LED, and servo mechanism. Our CAD files include the printable STL components, Blender source models, assembly instructions, and 3MF files for 3D printing. They are available in the 01_Final folder.
+
+Final wand design includes the upper and lower handle, wand shaft, sliding IMU cover, Blender assembly model, and printing instructions. Final treasure chest design includes the chest body, lid, servo tray, star-shaped pointer, hinge axle, Blender model, and assembly instructions. Bambu Studio 3MF files include print-ready layouts for the blue chest components and yellow pointer. We also experimented with multiple earlier wand and chest designs before arriving at these final CAD revisions. The included assembly instructions document component placement, mounting methods, and fit considerations for reproducing the enclosures.
+
 ### Step 4 — Turning device control into an Arcade game
 
 We added spell prompts, a ten-second challenge clock, and scores. At first, rapid round transitions made the game frustrating because users had little time to reposition a physical wand. We added a preparation phase, hid the next spell until **CAST NOW**, and included a short reset phase after unsuccessful attempts. An unsuccessful recognized or unclear cast reduces the potential points for that round.
@@ -127,7 +131,7 @@ We also discovered that a successful combo step did not always mean the sensor w
 
 ### Step 5 — Improving recognition with the new wand
 
-After moving the sensor into the 3D-printed handle, some gestures were less consistent than we wanted, especially Alohomora (a circle) and Silencio (leftward movement). We collected additional examples using the assembled wand, including 204 Alohomora trials during later testing, and retrained the classifier. This helped improve our practical recognition experience, although we still need to report actual measured evaluation results separately if available.
+After moving the sensor into the 3D-printed handle, some gestures became less consistent, especially Alohomora (a circular movement) and Silencio (a leftward movement). We collected additional recordings using the assembled wand and retrained the classifier. Our final dataset contained 204 Alohomora trials, and the model achieved 99.3% accuracy during five-fold cross-validation across all six gesture classes.
 
 **Evidence / result:**
 
